@@ -18,7 +18,32 @@ A small app for working out which dates the team can actually make for a trip to
 | Backend  | Node, via SvelteKit server routes and `adapter-node` |
 | Storage  | SQLite (`better-sqlite3`), file at `data/pula.db`   |
 
-## Running it
+## Running it with Docker
+
+```sh
+docker compose up -d          # http://localhost:3000
+```
+
+To serve it on another port or hostname, set both `PORT` and `ORIGIN` — see the warning below:
+
+```sh
+PORT=8080 ORIGIN=http://localhost:8080 docker compose up -d
+```
+
+The SQLite file lives on the `pula-data` named volume mounted at `/data`, so it survives rebuilds
+and `docker compose down`. To wipe it and start over, `docker compose down -v`.
+
+Without compose:
+
+```sh
+docker build -t pula-planner .
+docker run -d -p 3000:3000 -v pula-data:/data pula-planner
+```
+
+The image is a multi-stage build on `node:22-bookworm-slim`, runs as the non-root `node` user, and
+has a healthcheck on `/`.
+
+## Running it directly
 
 ```sh
 npm install
@@ -32,19 +57,28 @@ npm run build
 npm start            # http://localhost:3000
 ```
 
-`npm start` defaults `ORIGIN` to `http://localhost:3000`. When you host this anywhere else you
-**must** set `ORIGIN` to the address people will actually use, or SvelteKit's CSRF check will reject
-every form submission:
+## ⚠️ `ORIGIN` must match the address people actually use
+
+Both `npm start` and the Docker image default `ORIGIN` to `http://localhost:3000`. If the value
+doesn't match the scheme, host, and port in the browser's address bar, SvelteKit's CSRF check
+rejects **every** form submission with `403 Cross-site POST form submissions are forbidden` —
+creating a session and joining one both break, while plain page loads keep working, so it looks
+like the app is fine until someone tries to do something.
+
+`adapter-node` assumes `https` when `ORIGIN` is unset, which is why leaving it unset fails on any
+plain-HTTP host. Set it explicitly whenever you host this somewhere other than `localhost:3000`:
 
 ```sh
-ORIGIN=https://pula.example.com PORT=8080 npm start
+ORIGIN=https://pula.example.com PORT=8080 docker compose up -d
 ```
 
-| Env var         | Default                 | Purpose                                  |
-| --------------- | ----------------------- | ---------------------------------------- |
-| `ORIGIN`        | `http://localhost:3000` | Public URL of the app (required in prod) |
-| `PORT`          | `3000`                  | Port to listen on                        |
-| `DATABASE_FILE` | `data/pula.db`          | Where the SQLite file lives              |
+If you put this behind a reverse proxy, `ORIGIN` is the **public** URL, not the container's.
+
+| Env var         | Default                 | Purpose                                       |
+| --------------- | ----------------------- | --------------------------------------------- |
+| `ORIGIN`        | `http://localhost:3000` | Public URL of the app (see above)             |
+| `PORT`          | `3000`                  | Port to listen on (host port under compose)   |
+| `DATABASE_FILE` | `data/pula.db`          | SQLite file; `/data/pula.db` in the container |
 
 ## Data model
 

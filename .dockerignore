@@ -1,0 +1,13 @@
+node_modules
+build
+.svelte-kit
+data
+.git
+.gitignore
+.claude
+.env
+.env.*
+Dockerfile
+.dockerignore
+docker-compose.yml
+*.md
