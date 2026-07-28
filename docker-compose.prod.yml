@@ -1,0 +1,25 @@
+# Runs the published image from GHCR instead of building from source — use this
+# on the production server, where there is no checkout to build from.
+#
+#   docker compose -f docker-compose.prod.yml pull
+#   docker compose -f docker-compose.prod.yml up -d
+#
+# ORIGIN has no default here on purpose: in production a wrong value is worse
+# than a missing one, because page loads keep working while every form
+# submission fails with a 403.
+
+services:
+  app:
+    image: ghcr.io/bphudson1984/pula-planner:${TAG:-latest}
+    restart: unless-stopped
+    ports:
+      # Bound to loopback: put a TLS-terminating reverse proxy in front.
+      - '127.0.0.1:${PORT:-3000}:3000'
+    environment:
+      ORIGIN: ${ORIGIN:?set ORIGIN to the public URL, e.g. https://pula.example.com}
+      DATABASE_FILE: /data/pula.db
+    volumes:
+      - pula-data:/data
+
+volumes:
+  pula-data:

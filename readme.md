@@ -43,6 +43,76 @@ docker run -d -p 3000:3000 -v pula-data:/data pula-planner
 The image is a multi-stage build on `node:22-bookworm-slim`, runs as the non-root `node` user, and
 has a healthcheck on `/`.
 
+## Deploying the published image
+
+Every push to `main` builds the container, smoke-tests it, and publishes it to GHCR as
+`ghcr.io/bphudson1984/pula-planner`. Tags:
+
+| Tag             | Points at                                       |
+| --------------- | ----------------------------------------------- |
+| `latest`        | Newest commit on `main`                         |
+| `sha-<full-sha>`| A specific commit — use this to pin a release   |
+| `1.2.3`, `1.2`  | Created when you push a `v1.2.3` git tag        |
+
+On the production server you don't need a checkout, only `docker-compose.prod.yml`, which runs the
+published image rather than building from source:
+
+```sh
+export ORIGIN=https://pula.example.com
+docker compose -f docker-compose.prod.yml pull
+docker compose -f docker-compose.prod.yml up -d
+```
+
+To upgrade, pull and recreate — the volume keeps the database:
+
+```sh
+docker compose -f docker-compose.prod.yml pull
+docker compose -f docker-compose.prod.yml up -d
+```
+
+To pin a specific build instead of tracking `latest`:
+
+```sh
+TAG=sha-9f8c1b2… docker compose -f docker-compose.prod.yml up -d
+```
+
+### Adding it to a compose file yourself
+
+The only change from the local compose file is swapping `build: .` for `image:`:
+
+```yaml
+services:
+  app:
+    image: ghcr.io/bphudson1984/pula-planner:latest # was: build: .
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:3000:3000'
+    environment:
+      ORIGIN: https://pula.example.com
+      DATABASE_FILE: /data/pula.db
+    volumes:
+      - pula-data:/data
+
+volumes:
+  pula-data:
+```
+
+`docker-compose.prod.yml` also binds the port to `127.0.0.1` so the container isn't reachable except
+through your reverse proxy, and declares `ORIGIN` as required — compose refuses to start without it
+rather than falling back to a localhost default that would 403 in production.
+
+### Making the package pullable
+
+A package published by Actions starts **private even on a public repo**. Either:
+
+- Make it public once — repo → Packages → `pula-planner` → Package settings → Change visibility.
+  After that `docker pull` needs no credentials.
+- Or keep it private and authenticate on the server with a classic PAT that has `read:packages`:
+
+  ```sh
+  echo "$GHCR_TOKEN" | docker login ghcr.io -u bphudson1984 --password-stdin
+  ```
+
 ## Running it directly
 
 ```sh
